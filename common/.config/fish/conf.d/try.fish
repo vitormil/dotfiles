@@ -33,7 +33,8 @@
 
 # Usage:
 #   try               # list and cd into existing projects
-#   try add|new       # create a new project
+#   try add|new       # create a new project (prompts for the name)
+#   try add|new <name> # create a new project named <date>-<parameterized name>
 #   try remove|rm     # remove an existing project
 #   try <query>       # fuzzy search and cd into an existing project
 
@@ -49,13 +50,18 @@ function try
     # ADD
     if contains "$argv[1]" "add" "new"
         set current_date (date +"%Y-%m-%d")
-        set project_name (read -P "📋 Project name: $current_date-")
+        if test (count $argv) -ge 2
+            set project_name "$argv[2..-1]"
+        else
+            set project_name (read -P "📋 Project name: $current_date-")
+        end
+
+        set project_name (__try_parameterize "$project_name")
         if test -z "$project_name"
             echo "Error: Project name cannot be empty"
             return 1
         end
 
-        set project_name (string replace -a " " "-" $project_name)
         set project_dir "$HOME/src/tries/$current_date-$project_name"
 
         if test -d "$project_dir"
@@ -110,6 +116,19 @@ function try
             return 0
         end
     end
+end
+
+# Rails-like String#parameterize: transliterate accents to ASCII, downcase,
+# replace anything outside [a-z0-9_-] with "-", squeeze and trim separators.
+function __try_parameterize
+    printf '%s' "$argv" | perl -CSD -MUnicode::Normalize -pe '
+        $_ = NFD($_);
+        s/\p{Mn}//g;
+        $_ = lc;
+        s/[^a-z0-9\-_]+/-/g;
+        s/-{2,}/-/g;
+        s/^-|-$//g;
+    '
 end
 
 function fzfdir
